@@ -7,9 +7,9 @@ import logging
 from unittest.mock import patch
 
 import pytest
-from custom_components.thumbnail_colors.coordinator import picture_key
 from homeassistant.core import HomeAssistant
 
+from custom_components.thumbnail_colors.coordinator import picture_key
 from custom_components.thumbnail_colors.process import process_artwork
 from tests.colors.pictures import close, make
 

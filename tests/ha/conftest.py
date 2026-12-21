@@ -6,7 +6,6 @@ import asyncio
 from collections.abc import Iterable
 
 import pytest
-from custom_components.thumbnail_colors.const import CONF_LIGHTS, CONF_MEDIA_PLAYER, DOMAIN
 from homeassistant.components.media_player import MediaPlayerEntity, MediaPlayerState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -19,6 +18,8 @@ from pytest_homeassistant_custom_component.common import (
     mock_integration,
     mock_platform,
 )
+
+from custom_components.thumbnail_colors.const import CONF_LIGHTS, CONF_MEDIA_PLAYER, DOMAIN
 
 PLAYER_ID = "media_player.tv"
 

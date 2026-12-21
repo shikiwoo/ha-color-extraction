@@ -1,0 +1,26 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Thumbnail Colors",
+        "description": "Pick the media player to watch and the lights that follow its thumbnail.",
+        "data": {
+          "media_player": "Media player",
+          "lights": "Lights"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This media player is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "lights": "Lights"
+        }
+      }
+    }
+  }
+}

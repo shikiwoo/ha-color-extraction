@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from custom_components.thumbnail_colors.const import CONF_LIGHTS, CONF_MEDIA_PLAYER, DOMAIN
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+
+from custom_components.thumbnail_colors.const import CONF_LIGHTS, CONF_MEDIA_PLAYER, DOMAIN
 
 from .conftest import PLAYER_ID, FakePlayer, async_setup
 
