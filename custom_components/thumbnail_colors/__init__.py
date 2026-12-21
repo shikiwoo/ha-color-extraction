@@ -10,7 +10,7 @@ from .coordinator import ThumbnailCoordinator
 
 type ThumbnailConfigEntry = ConfigEntry[ThumbnailCoordinator]
 
-PLATFORMS = [Platform.SWITCH]
+PLATFORMS = [Platform.IMAGE, Platform.SENSOR, Platform.SWITCH]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ThumbnailConfigEntry) -> bool:

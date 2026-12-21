@@ -15,6 +15,16 @@
     }
   },
   "entity": {
+    "image": {
+      "color_preview": {
+        "name": "Color preview"
+      }
+    },
+    "sensor": {
+      "main_color": {
+        "name": "Main color"
+      }
+    },
     "switch": {
       "sync_lights": {
         "name": "Sync lights"
@@ -24,6 +34,8 @@
   "options": {
     "step": {
       "init": {
+        "title": "Thumbnail Colors",
+        "description": "Pick the lights that follow the thumbnail.",
         "data": {
           "lights": "Lights"
         }
