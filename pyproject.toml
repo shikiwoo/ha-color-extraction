@@ -11,7 +11,7 @@ requires-python = ">=3.14"
 
 [project.optional-dependencies]
 colors = ["pillow>=12.1", "pytest>=9", "pytest-asyncio", "ruff"]
-ha = ["pytest-homeassistant==2026.12.3", "ruff"]
+ha = ["pytest-homeassistant[bluetooth]==2026.12.3", "ruff"]
 
 [tool.setuptools.packages.find]
 include = ["custom_components*"]
