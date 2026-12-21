@@ -45,9 +45,9 @@ def open_artwork(data: bytes) -> Image.Image:
                 image = Image.alpha_composite(black, rgba).convert("RGB")
             else:
                 image = source.convert("RGB")
-        return _crop_bars(image)
     except Exception as err:  # Pillow raises many types for broken or hostile files
         raise ArtworkError(f"cannot read artwork: {err}") from err
+    return _crop_bars(image)
 
 
 def _is_bar(image: Image.Image, box: tuple[int, int, int, int]) -> bool:
