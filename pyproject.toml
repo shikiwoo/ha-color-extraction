@@ -8,7 +8,6 @@ version = "0.1.0"
 description = "Home Assistant integration that picks light colors from a media player thumbnail."
 readme = "README.md"
 requires-python = ">=3.14"
-license = { text = "MIT" }
 
 [project.optional-dependencies]
 colors = ["pillow>=12", "pytest>=9", "pytest-asyncio", "ruff"]
@@ -27,7 +26,7 @@ addopts = "-p no:respx"
 [tool.ruff]
 target-version = "py314"
 line-length = 100
-src = ["custom_components", "tests", "scripts"]
+src = ["."]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

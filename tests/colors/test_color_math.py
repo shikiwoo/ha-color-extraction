@@ -1,11 +1,12 @@
 import pytest
+from pytest import approx
+
 from custom_components.thumbnail_colors.color_math import (
     hue_distance,
     lift,
     oklch_to_rgb,
     rgb_to_oklch,
 )
-from pytest import approx
 
 
 def test_known_red():
