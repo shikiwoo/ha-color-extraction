@@ -14,3 +14,7 @@ uv run --no-sync pytest tests/colors
 ```
 
 The tests in `tests/ha` run on Linux in GitHub Actions.
+
+## License
+
+Released under the [MIT License](LICENSE).

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Home Assistant integration that picks light colors from a media player thumbnail."
 readme = "README.md"
 requires-python = ">=3.14"
+license = "MIT"
+license-files = ["LICENSE"]
 
 [project.optional-dependencies]
 colors = ["pillow>=12.1", "pytest>=9", "pytest-asyncio", "ruff"]
