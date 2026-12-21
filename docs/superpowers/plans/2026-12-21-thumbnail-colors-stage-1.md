@@ -398,12 +398,14 @@ Expected: PASS
 
 `test_coordinator.py`:
 - `test_picture_key`: `/api/media_player_proxy/media_player.tv?token=a&cache=x` and the same address with `token=b` both give `x`. An `https://` address gives itself. `entity_picture_local` wins over `entity_picture`. No picture gives `None`.
-- `test_new_art_is_processed`: after `set_art(red_picture, "1")`, `close(coordinator.data.scheme.main, (255, 33, 43))`
+- `test_new_art_is_processed`: `red_picture` is `make((480, 270), (96, 104, 112), [((200, 100, 279, 179), (230, 30, 40))])`. After `set_art(red_picture, "1")`, `close(coordinator.data.scheme.main, (255, 20, 32))`
 - `test_player_loaded_later`: set up the entry first, then add the player with art already set; the art is processed
 - `test_position_updates_do_not_reprocess`: patch `process_artwork`, call `set_position` three times, assert one call
 - `test_older_result_is_dropped`: hold picture 1 with `delay`, set picture 2, release picture 1; the result is from picture 2
 - `test_failure_keeps_colors`: after a good picture, `set_art(b"bad", "2")` leaves `data` unchanged and logs exactly one warning, even after `set_position`
 - `test_art_removed`: `set_art(None, None)` makes `active` false and leaves `data` unchanged
+- `test_same_art_returns`: after a finished picture, `set_art(None, None)` and then the same picture again makes `active` true with no second `process_artwork` call
+- `test_art_removed_during_processing`: hold picture 1 with `delay`, remove the art, release it; `data` stays `None`. Setting picture 1 again processes it.
 
 - [ ] **Step 2: Add CI**
 
@@ -421,6 +423,7 @@ Expected: `tests/ha` FAIL because the integration doesn't exist; color tests PAS
 - `config_flow.py`: `SchemaConfigFlowHandler` with `options_flow_reloads = True`. The player uses an entity selector for `media_player`; lights use one for `light` with `multiple=True`. Only lights are in the options. Abort duplicates with `_async_abort_entries_match`.
 - `picture_key`: for addresses starting with `/api/media_player_proxy/`, return the `cache` query value. Otherwise return the whole address.
 - Coordinator: `update_interval=None`. Follow the player with `async_track_state_change_event` and also check its current state in `async_start`. Do nothing if the key hasn't changed. For a new key, increase a generation number, then start a background task owned by the entry.
+- When the picture goes away, set `active` to false and keep the last key, so the same picture coming back is not processed again. If processing was still running, drop that result and forget the key. Notify listeners whenever `active` changes.
 - The task gets bytes with `hass.data[DATA_COMPONENT].get_entity(media_player).async_get_media_image()` and runs `process_artwork` in the executor. It publishes with `async_set_updated_data` only if its generation is still current. No image, a missing entity, `ArtworkError` and download errors all count as a failure for that key.
 
 - [ ] **Step 5: Push and check CI**
