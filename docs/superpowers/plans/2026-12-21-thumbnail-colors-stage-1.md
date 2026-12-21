@@ -319,6 +319,62 @@ Ask the user for a folder of about 20 real thumbnails, kept outside the reposito
 
 ---
 
+### Task 4b: Keep small colors, and make them vivid
+
+Added after the user reviewed ten real thumbnails and picked "B, more vivid". Three came out white although they contained color: averaging mixed small colors with gray, and shrinking blurred thin details. Where this task differs from Tasks 2 and 3, this task wins.
+
+**Files:**
+- Modify: `custom_components/thumbnail_colors/color_math.py` (`lift`), `custom_components/thumbnail_colors/extract.py` (`extract_palette`)
+- Test: `tests/colors/test_color_math.py`, `tests/colors/test_extract.py`, `tests/colors/test_scheme.py`
+
+**Interfaces:** no signature changes.
+
+- [ ] **Step 1: Update and add tests**
+
+New expected colors in `test_scheme.py`, all with the existing tolerance: the red accent on both dull backgrounds gives `(255, 20, 32)`, the vivid blue background gives `(32, 102, 255)`, the mostly dark picture gives `(29, 55, 255)` within 10, and the opposite-colors gradient contains `(16, 135, 255)`.
+
+```python
+def test_lift_raises_saturation():
+    assert lift((120, 155, 138)) == (150, 255, 204)
+    assert lift((128, 128, 128)) == (255, 255, 255)
+
+# test_scheme.py
+def test_weak_color_among_grays_is_found():
+    boxes = [((i * 24, 0, i * 24 + 23, 199), (100 + 6 * i,) * 3) for i in range(20)]
+    boxes += [((0, 200, 479, 269), (140, 125, 110)), ((40, 60, 119, 159), (120, 155, 138))]
+    assert close(scheme_of((110, 110, 110), boxes).main, (150, 255, 204))
+
+def test_thin_strokes_keep_their_color():
+    boxes = [((x, 20, x + 1, 249), (255, 255, 255) if (x // 12) % 3 else (200, 50, 40)) for x in range(12, 468, 12)]
+    assert close(scheme_of((21, 21, 21), boxes).main, (255, 46, 32))
+```
+
+In `test_extract.py`, add `test_different_weak_hues_are_not_averaged`: a picture whose left half is `(120, 155, 138)` and right half is `(165, 135, 130)` gives a palette with a color close to each.
+
+- [ ] **Step 2: Run them and see the changed and new tests fail**
+
+Run: `uv run --no-sync pytest tests/colors -v`
+
+- [ ] **Step 3: Implement**
+
+- `lift`: scale so the largest channel is 255, as before, then raise HSV saturation `s` to `s ** 0.6`. Keep hue and value. Black still gives white.
+- `extract_palette` shrinks to at most 160 on the long side with `NEAREST`, so thin details keep their real color. It never enlarges.
+- Split pixels: colorful means `is_neutral` is false for that pixel. Cache the conversion per distinct color.
+- Take hue families from the colorful pixels, repeating while at least 1% of all pixels remain colorful:
+  - Add each pixel's `chroma - 0.04 + 0.005` to one of 36 hue bins of 10 degrees.
+  - Find the bin with the largest sum over itself and its two neighbors, wrapping around. Its middle is the family's hue.
+  - The family is every remaining pixel within 25 degrees of that hue. Remove it from the rest. Discard it if it is under 1% of all pixels.
+- Run the existing quantize-and-merge step on each family by itself with 8 colors, and on all neutral pixels together with 32. Never merge across families. Shares stay relative to the whole picture.
+- Everything after merging stays the same: drop colors under 1%, sort by share, keep five, and make sure the highest-scoring non-neutral is among them.
+
+- [ ] **Step 4: Run all tests and `ruff check .`**
+
+Expected: PASS
+
+- [ ] **Step 5: Commit** `fix: keep small colors and make them vivid`
+
+---
+
 ### Task 5: Integration core, setup screen and thumbnail watching
 
 **Files:**
@@ -342,12 +398,14 @@ Ask the user for a folder of about 20 real thumbnails, kept outside the reposito
 
 `test_coordinator.py`:
 - `test_picture_key`: `/api/media_player_proxy/media_player.tv?token=a&cache=x` and the same address with `token=b` both give `x`. An `https://` address gives itself. `entity_picture_local` wins over `entity_picture`. No picture gives `None`.
-- `test_new_art_is_processed`: after `set_art(red_picture, "1")`, `close(coordinator.data.scheme.main, (255, 33, 43))`
+- `test_new_art_is_processed`: `red_picture` is `make((480, 270), (96, 104, 112), [((200, 100, 279, 179), (230, 30, 40))])`. After `set_art(red_picture, "1")`, `close(coordinator.data.scheme.main, (255, 20, 32))`
 - `test_player_loaded_later`: set up the entry first, then add the player with art already set; the art is processed
 - `test_position_updates_do_not_reprocess`: patch `process_artwork`, call `set_position` three times, assert one call
 - `test_older_result_is_dropped`: hold picture 1 with `delay`, set picture 2, release picture 1; the result is from picture 2
 - `test_failure_keeps_colors`: after a good picture, `set_art(b"bad", "2")` leaves `data` unchanged and logs exactly one warning, even after `set_position`
 - `test_art_removed`: `set_art(None, None)` makes `active` false and leaves `data` unchanged
+- `test_same_art_returns`: after a finished picture, `set_art(None, None)` and then the same picture again makes `active` true with no second `process_artwork` call
+- `test_art_removed_during_processing`: hold picture 1 with `delay`, remove the art, release it; `data` stays `None`. Setting picture 1 again processes it.
 
 - [ ] **Step 2: Add CI**
 
@@ -365,6 +423,7 @@ Expected: `tests/ha` FAIL because the integration doesn't exist; color tests PAS
 - `config_flow.py`: `SchemaConfigFlowHandler` with `options_flow_reloads = True`. The player uses an entity selector for `media_player`; lights use one for `light` with `multiple=True`. Only lights are in the options. Abort duplicates with `_async_abort_entries_match`.
 - `picture_key`: for addresses starting with `/api/media_player_proxy/`, return the `cache` query value. Otherwise return the whole address.
 - Coordinator: `update_interval=None`. Follow the player with `async_track_state_change_event` and also check its current state in `async_start`. Do nothing if the key hasn't changed. For a new key, increase a generation number, then start a background task owned by the entry.
+- When the picture goes away, set `active` to false and keep the last key, so the same picture coming back is not processed again. If processing was still running, drop that result and forget the key. Notify listeners whenever `active` changes.
 - The task gets bytes with `hass.data[DATA_COMPONENT].get_entity(media_player).async_get_media_image()` and runs `process_artwork` in the executor. It publishes with `async_set_updated_data` only if its generation is still current. No image, a missing entity, `ArtworkError` and download errors all count as a failure for that key.
 
 - [ ] **Step 5: Push and check CI**

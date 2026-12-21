@@ -1,7 +1,7 @@
 # Thumbnail color schemes for lights: design
 
 Date: 2026-12-21
-Status: approved 2026-12-21
+Status: approved 2026-12-21; color rules updated the same day after a review of ten real thumbnails
 
 ## Intent
 
@@ -63,16 +63,19 @@ changed later in the options. A switch turns the syncing on and off.
 - For Home Assistant's own artwork address, compare the `cache` value rather than the whole address,
   so a new access token alone doesn't trigger work.
 - If the artwork changes during extraction, discard the older result.
-- If a download or decode fails, keep the current colors and log it once per picture.
+- If a download or decode fails, keep the current colors and log it once each time the picture appears.
+- A picture over 16 million pixels counts as a failed decode.
 
 ### Extracting the palette
 
 1. Crop near-black bars from the edges. The bridge uses YouTube's `hqdefault.jpg`, which adds bars to
    widescreen videos. Limit the crop, so a dark picture isn't cropped away.
-2. Shrink to about 100 pixels on the long side.
-3. Group similar pixels, then merge near-duplicates. Keep up to five colors, each with its share of
+2. Shrink to about 160 pixels on the long side, without blurring thin details into their surroundings.
+3. Sort pixels by hue first, with grays apart, so small colors aren't averaged away. Then group similar
+   pixels and merge near-duplicates. Keep up to five colors, each with its share of
    the picture. Measure similarity in OKLab, where distances match what people see.
-4. Set aside groups under about 1% of the picture as noise.
+4. Set aside groups under about 1% of the picture as noise. If a hue is only found in many small
+   shades, treat them as one color.
 
 Image work runs outside Home Assistant's main loop. Pillow already ships with Home Assistant, so no
 new image library is needed.
@@ -84,7 +87,8 @@ new image library is needed.
   A small bright accent can
   then beat a large dull background, while a few stray pixels can't.
 - If only neutrals remain, use white. Black on an LED just means off.
-- Keep the chosen hue, but lift dark colors to a level that LEDs show clearly.
+- Keep the chosen hue, but lift dark colors to a level that LEDs show clearly, and raise the
+  saturation so pale colors don't look white. The user chose this over staying closer to the thumbnail.
 
 ### Building the gradient
 

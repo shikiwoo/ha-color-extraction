@@ -1,0 +1,13 @@
+{
+  "domain": "thumbnail_colors",
+  "name": "Thumbnail Colors",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["light", "media_player"],
+  "documentation": "https://github.com/shikiwoo/ha-color-extraction",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/shikiwoo/ha-color-extraction/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}
