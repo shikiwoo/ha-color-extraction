@@ -84,7 +84,7 @@ class ThumbnailCoordinator(DataUpdateCoordinator[Result | None]):
             self._async_set_active(True)
             self.config_entry.async_create_background_task(
                 self.hass,
-                self._async_process(key, self._generation),
+                self._async_process(self._generation),
                 name=f"{DOMAIN} process {self.media_player}",
             )
         else:
@@ -106,7 +106,7 @@ class ThumbnailCoordinator(DataUpdateCoordinator[Result | None]):
             self.active = active
             self.async_update_listeners()
 
-    async def _async_process(self, key: str, generation: int) -> None:
+    async def _async_process(self, generation: int) -> None:
         try:
             result = await self._async_load_result()
         except _PICTURE_ERRORS as err:
