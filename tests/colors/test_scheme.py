@@ -1,0 +1,75 @@
+import pytest
+
+from custom_components.thumbnail_colors.color_math import hue_distance, rgb_to_oklch
+from custom_components.thumbnail_colors.extract import extract_palette, is_neutral, open_artwork
+from custom_components.thumbnail_colors.scheme import build_scheme, sample_gradient
+from tests.colors.pictures import close, make
+
+W = (480, 270)
+RED_BOX = ((200, 100, 279, 179), (230, 30, 40))
+
+
+def scheme_of(background, boxes=()):
+    scheme = build_scheme(extract_palette(open_artwork(make(W, background, boxes))))
+    assert scheme.main in scheme.gradient
+    assert 3 <= len(scheme.gradient) <= 5
+    return scheme
+
+
+@pytest.mark.parametrize("background", [(96, 104, 112), (70, 90, 120)])
+def test_small_vivid_accent_beats_dull_background(background):
+    assert close(scheme_of(background, [RED_BOX]).main, (255, 33, 43))
+
+
+def test_vivid_background_beats_small_accent():
+    assert close(scheme_of((40, 90, 200), [RED_BOX]).main, (51, 115, 255))
+
+
+def test_mostly_dark_picture_uses_its_color():
+    assert close(
+        scheme_of((8, 8, 10), [((300, 150, 419, 239), (20, 30, 110))]).main, (47, 71, 255), 10
+    )
+
+
+@pytest.mark.parametrize("boxes", [[], [((240, 0, 479, 269), (255, 255, 255))]])
+def test_only_neutrals_gives_white(boxes):
+    scheme = scheme_of((0, 0, 0), boxes)
+    assert (scheme.main, scheme.name) == ((255, 255, 255), "white")
+    assert scheme.gradient == ((255, 244, 229), (255, 255, 255), (235, 243, 255))
+
+
+def test_one_color_gets_neighbors():
+    scheme = scheme_of((40, 90, 200))
+    assert (len(scheme.gradient), scheme.name) == (3, "analogous")
+    hue = rgb_to_oklch(scheme.main)[2]
+    assert all(hue_distance(rgb_to_oklch(c)[2], hue) < 40 for c in scheme.gradient)
+
+
+def test_opposite_colors():
+    scheme = scheme_of((230, 120, 20), [((240, 0, 479, 269), (20, 110, 200))])
+    assert scheme.name == "complementary"
+    assert any(close(c, (26, 140, 255)) for c in scheme.gradient)
+
+
+def test_three_even_colors():
+    scheme = scheme_of(
+        (220, 40, 40),
+        [((160, 0, 319, 269), (40, 170, 60)), ((320, 0, 479, 269), (50, 70, 220))],
+    )
+    assert (len(scheme.gradient), scheme.name) == (3, "triadic")
+
+
+def test_shades_of_one_hue_are_not_repeated():
+    gradient = scheme_of((0, 0, 255), [((240, 0, 479, 269), (0, 0, 120))]).gradient
+    assert sum(close(c, (0, 0, 255), 12) for c in gradient) == 1
+
+
+def test_sample_gradient():
+    samples = sample_gradient([(255, 0, 0), (0, 0, 255)], 9)
+    assert (len(samples), samples[0], samples[-1]) == (9, (255, 0, 0), (0, 0, 255))
+    assert not any(is_neutral(c) for c in samples)
+
+
+def test_sample_gradient_with_one_color_or_one_step():
+    assert sample_gradient([(255, 0, 0)], 3) == [(255, 0, 0)] * 3
+    assert sample_gradient([(255, 0, 0), (0, 0, 255)], 1) == [(255, 0, 0)]
