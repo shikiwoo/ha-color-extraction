@@ -1,13 +1,55 @@
 # Thumbnail Colors
 
-Thumbnail Colors makes your lights match what is on your TV.
+Thumbnail Colors makes your lights match what is on your TV, using a color you
+would actually pick yourself.
 
-It watches a media player in Home Assistant. When the player shows a new
-thumbnail (the cover art or the video picture), it picks the most colorful
-color from it. It sets your color lights to that color. It also builds a
-palette and a gradient that you can use in your own automations.
+![Four now playing cards with near-black or gray backgrounds, next to the vivid orange, mint, red and coral that Thumbnail Colors picks from the same artwork](docs/images/comparison.png)
 
 This is an early version. It has not been tried with real lights yet.
+
+## Why I made this
+
+Home Assistant's now playing card pissed me off.
+
+It takes a color from the artwork and paints the card with it. Great idea. But
+play a concert lit up in blazing orange, and the card turns black. Play
+something with a bright mint umbrella in the middle, and the card turns gray.
+The one color that makes the picture is the one it ignores.
+
+The reason is simple. The card sorts the picture into about 16 colors and uses
+the one that **covers the most area**. A lot of artwork is mostly dark or gray
+background, so the background wins.
+
+![A gray rainy street with one mint umbrella. The built-in card picks the gray, Thumbnail Colors picks the mint](docs/images/area-or-interest.png)
+
+I tried the card's color picking on ten YouTube thumbnails. It picked near-black
+for nine of them. Black bars around the thumbnails were part of the problem, but
+with the bars cut off it still picked something gray or dark for eight.
+Thumbnail Colors found a real color in all ten.
+
+To be fair, a dark background keeps the text on a card readable. But it is
+useless for lights, where black just means off. The card also keeps its color to
+itself, so your automations can't use it.
+
+So this project looks for the most **interesting** color instead:
+
+- Vivid colors beat dull ones, even when they cover only a small part of the
+  picture.
+- White, black and gray are never the main color, unless the picture has nothing
+  else.
+- Black bars around the picture are ignored.
+- You also get a palette and a gradient, not just one color.
+
+<sub>The artwork here was drawn for this page, and the cards are illustrations.
+The colors are real: each picture was run through the card's own method
+(node-vibrant 4.0.4, 16 colors, largest area) and through Thumbnail Colors.</sub>
+
+## How it works
+
+It watches a media player in Home Assistant. When the player shows a new
+thumbnail (the cover art or the video picture), it picks the main color and
+sends it to the color lights you chose. It also builds a palette and a gradient
+that you can use in your own automations.
 
 ## What you need
 
@@ -68,6 +110,11 @@ The sensor has these attributes:
 
 When the player has no thumbnail, the sensor and the preview keep showing the
 last colors.
+
+This is what the preview looks like. From top to bottom: the thumbnail, its
+palette, the main color and the gradient.
+
+![The preview image for the concert artwork, with its palette, an orange main color and a pink to orange gradient](docs/images/preview.png)
 
 ## How the lights behave
 
