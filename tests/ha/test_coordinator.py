@@ -123,6 +123,35 @@ async def test_failure_keeps_colors(
     assert len(warnings) == 1
 
 
+async def test_unexpected_error_keeps_colors(
+    hass: HomeAssistant, player: FakePlayer, caplog: pytest.LogCaptureFixture
+) -> None:
+    coordinator = (await async_setup(hass)).runtime_data
+    player.set_art(red_picture, "1")
+    await settle(hass)
+    colors = coordinator.data
+
+    with patch(PROCESS, side_effect=RuntimeError("boom")):
+        player.set_art(green_picture, "2")
+        await settle(hass)
+        player.set_position(5)
+        await settle(hass)
+
+    assert coordinator.data is colors
+    errors = [
+        record
+        for record in caplog.records
+        if record.name == COORDINATOR_LOGGER and record.levelno == logging.ERROR
+    ]
+    assert len(errors) == 1
+    assert errors[0].exc_info is not None
+
+    player.set_art(green_picture, "3")
+    await settle(hass)
+
+    assert close(coordinator.data.scheme.main, GREEN)
+
+
 async def test_art_removed(hass: HomeAssistant, player: FakePlayer) -> None:
     coordinator = (await async_setup(hass)).runtime_data
     heard: list[bool] = []

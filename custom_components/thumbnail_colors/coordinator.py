@@ -114,6 +114,12 @@ class ThumbnailCoordinator(DataUpdateCoordinator[Result | None]):
                 self._processing = False
                 _LOGGER.warning("Could not read the artwork of %s: %s", self.media_player, err)
             return
+        except Exception:
+            # A bug or an error nobody expected. Keep the colors and do not retry this picture.
+            if generation == self._generation:
+                self._processing = False
+                _LOGGER.exception("Unexpected error reading the artwork of %s", self.media_player)
+            return
         if generation == self._generation:
             self._processing = False
             self.async_set_updated_data(result)
