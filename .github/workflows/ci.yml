@@ -66,8 +66,10 @@ jobs:
           enable-cache: true
           cache-dependency-glob: pyproject.toml
 
+      # compat mode puts the repository on sys.path. The default editable finder breaks
+      # Home Assistant's scan of custom_components.
       - name: Install dependencies
-        run: uv pip install --system -e ".[ha]"
+        run: uv pip install --system -e ".[ha]" -C editable_mode=compat
 
       - name: Pytest
         run: pytest tests -v
