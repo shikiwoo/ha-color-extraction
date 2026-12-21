@@ -137,19 +137,21 @@ async def test_update_entity_service(hass: HomeAssistant, player: FakePlayer) ->
     assert await async_setup_component(hass, "homeassistant", {})
     coordinator = (await async_setup(hass)).runtime_data
 
-    async def update_sensor() -> None:
+    # The next change of the picture makes the entities write their state again.
+    async def update_sensor_and_play(picture: bytes | None, art_hash: str | None) -> None:
         await hass.services.async_call(
             "homeassistant", "update_entity", {ATTR_ENTITY_ID: SENSOR}, blocking=True
         )
+        player.set_art(picture, art_hash)
         await settle(hass)
 
-    await update_sensor()
+    await update_sensor_and_play(b"bad", "1")
     assert hass.states.get(SENSOR).state == "unknown"
     assert hass.states.get(SWITCH).state == "on"
 
-    await play(hass, player, red_picture, "1")
+    await play(hass, player, red_picture, "2")
     colors = coordinator.data
-    await update_sensor()
+    await update_sensor_and_play(None, None)
     assert hass.states.get(SENSOR).state == "#ff1420"
     assert hass.states.get(SWITCH).state == "on"
     assert coordinator.data is colors
