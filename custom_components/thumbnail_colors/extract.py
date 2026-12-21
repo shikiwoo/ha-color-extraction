@@ -129,6 +129,23 @@ def _merge_close_colors(pixels: list[RGB], colors: int, total: int) -> list[list
     return kept
 
 
+def _merge_family(family: list[RGB], total: int) -> list[list[float]]:
+    """Merge the shades of one hue family, keeping at least one color that can be used.
+
+    If every shade is too small or gray, the whole family becomes its real color nearest the
+    average. The average itself could count as gray, but every pixel of a family is colorful.
+    """
+    entries = _merge_close_colors(family, _FAMILY_COLORS, total)
+    if any(
+        share >= _MIN_SHARE and not is_neutral((round(r), round(g), round(b)))
+        for r, g, b, share in entries
+    ):
+        return entries
+    average = tuple(sum(channel) / len(family) for channel in zip(*family, strict=True))
+    nearest = min(Counter(family), key=lambda rgb: math.dist(rgb, average))
+    return [[*nearest, len(family) / total]]
+
+
 def _next_hue_family(colorful: Counter[RGB], hues: dict[RGB, tuple[float, float]]) -> float:
     """The hue with the most chroma around it, from 10 degree bins and their neighbors."""
     bins = [0.0] * _HUE_BIN_COUNT
@@ -178,7 +195,7 @@ def extract_palette(image: Image.Image) -> list[Swatch]:
 
     kept: list[list[float]] = []
     for family in families:
-        kept += _merge_close_colors(family, _FAMILY_COLORS, total)
+        kept += _merge_family(family, total)
     if neutral:
         kept += _merge_close_colors(neutral, _NEUTRAL_COLORS, total)
 
