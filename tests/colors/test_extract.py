@@ -75,3 +75,10 @@ def test_transparent_area_is_not_a_color():
 def test_bad_data(data):
     with pytest.raises(ArtworkError):
         open_artwork(data)
+
+
+def test_different_weak_hues_are_not_averaged():
+    data = make(W, (120, 155, 138), [((240, 0, 479, 269), (165, 135, 130))])
+    palette = extract_palette(open_artwork(data))
+    assert any(close(s.rgb, (120, 155, 138)) for s in palette)
+    assert any(close(s.rgb, (165, 135, 130)) for s in palette)

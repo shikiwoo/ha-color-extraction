@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import colorsys
 import math
 
 type RGB = tuple[int, int, int]
@@ -9,6 +10,7 @@ type RGB = tuple[int, int, int]
 # Björn Ottosson's OKLab matrices (https://bottosson.github.io/posts/oklab/).
 _EPSILON = 1e-6
 _CHROMA_STEP = 0.97
+_LIFT_SATURATION_POWER = 0.6
 
 
 def _srgb_to_linear(value: int) -> float:
@@ -70,9 +72,11 @@ def hue_distance(a: float, b: float) -> float:
 
 
 def lift(rgb: RGB) -> RGB:
-    """Scale a color so its largest channel is 255. Black becomes white."""
+    """Scale a color so its largest channel is 255, then make it more vivid. Black becomes white."""
     peak = max(rgb)
     if peak == 0:
         return 255, 255, 255
-    r, g, b = (round(v * 255 / peak) for v in rgb)
-    return r, g, b
+    scaled = (round(v * 255 / peak) for v in rgb)
+    hue, saturation, _ = colorsys.rgb_to_hsv(*(v / 255 for v in scaled))
+    r, g, b = colorsys.hsv_to_rgb(hue, saturation**_LIFT_SATURATION_POWER, 1.0)
+    return round(r * 255), round(g * 255), round(b * 255)

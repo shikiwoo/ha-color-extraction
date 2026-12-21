@@ -35,3 +35,8 @@ def test_hue_distance_wraps():
 def test_lift():
     assert lift((0, 0, 128)) == (0, 0, 255)
     assert lift((0, 0, 0)) == (255, 255, 255)
+
+
+def test_lift_raises_saturation():
+    assert lift((120, 155, 138)) == (150, 255, 204)
+    assert lift((128, 128, 128)) == (255, 255, 255)
