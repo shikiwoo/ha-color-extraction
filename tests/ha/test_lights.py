@@ -32,9 +32,9 @@ async def settle(hass: HomeAssistant) -> None:
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
-def set_light(hass: HomeAssistant, entity_id: str, state: str = "on", **attributes: object) -> None:
+def set_light(hass: HomeAssistant, light_id: str, state: str = "on", **attributes: object) -> None:
     attributes.setdefault("supported_color_modes", ["rgb"])
-    hass.states.async_set(entity_id, state, attributes)
+    hass.states.async_set(light_id, state, attributes)
 
 
 async def mock_turn_on(hass: HomeAssistant) -> list[ServiceCall]:
