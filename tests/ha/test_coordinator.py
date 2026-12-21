@@ -89,7 +89,10 @@ async def test_older_result_is_dropped(hass: HomeAssistant, player: FakePlayer) 
     await hass.async_block_till_done()
     player.delay = None
     player.set_art(green_picture, "2")
-    await settle(hass)
+    # The first download is still held, so only wait for the second picture.
+    async with asyncio.timeout(10):
+        while coordinator.data is None:
+            await asyncio.sleep(0.01)
     assert close(coordinator.data.scheme.main, GREEN)
 
     first_download.set()
