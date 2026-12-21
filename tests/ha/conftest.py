@@ -6,9 +6,14 @@ import asyncio
 from collections.abc import Iterable
 
 import pytest
-from homeassistant.components.media_player import MediaPlayerEntity, MediaPlayerState
+from homeassistant.components.media_player import (
+    DATA_COMPONENT,
+    MediaPlayerEntity,
+    MediaPlayerState,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import (
@@ -63,22 +68,20 @@ class FakePlayer(MediaPlayerEntity):
     async def async_add(self, hass: HomeAssistant) -> None:
         """Add this player to Home Assistant."""
 
-        async def forward(hass: HomeAssistant, entry: MockConfigEntry) -> bool:
-            await hass.config_entries.async_forward_entry_setups(entry, ["media_player"])
-            return True
-
         async def add_player(
-            hass: HomeAssistant, entry: MockConfigEntry, async_add_entities: AddEntitiesCallback
+            hass: HomeAssistant,
+            config: ConfigType,
+            async_add_entities: AddEntitiesCallback,
+            discovery_info: DiscoveryInfoType | None = None,
         ) -> None:
             async_add_entities([self])
 
         assert await async_setup_component(hass, "media_player", {})
-        mock_integration(hass, MockModule("fake_player", async_setup_entry=forward))
-        mock_platform(hass, "fake_player.media_player", MockPlatform(async_setup_entry=add_player))
-        mock_platform(hass, "fake_player.config_flow", MockPlatform())
-        entry = MockConfigEntry(domain="fake_player")
-        entry.add_to_hass(hass)
-        assert await hass.config_entries.async_setup(entry.entry_id)
+        mock_integration(hass, MockModule("fake_player"))
+        mock_platform(
+            hass, "fake_player.media_player", MockPlatform(async_setup_platform=add_player)
+        )
+        await hass.data[DATA_COMPONENT].async_setup_platform("fake_player", {})
         await hass.async_block_till_done()
 
 
