@@ -11,6 +11,7 @@ from PIL import Image
 
 from .color_math import RGB, hue_distance, rgb_to_oklab, rgb_to_oklch
 
+_MAX_PIXELS = 16_000_000
 _BAR_MAX_CHANNEL = 24
 _BAR_MAX_SHARE = 0.5
 _WORK_LONG_SIDE = 160
@@ -36,13 +37,16 @@ class Swatch:
 
 
 class ArtworkError(ValueError):
-    """The artwork bytes could not be decoded as an image."""
+    """The artwork bytes could not be decoded as an image, or the image is too large."""
 
 
 def open_artwork(data: bytes) -> Image.Image:
     """Decode artwork to an RGB image with black letterbox bars cropped off."""
     try:
         with Image.open(io.BytesIO(data)) as source:
+            width, height = source.size
+            if width * height > _MAX_PIXELS:
+                raise ArtworkError(f"the picture is too large: {width} x {height} pixels")
             source.load()
             if "A" in source.getbands() or "transparency" in source.info:
                 rgba = source.convert("RGBA")
@@ -50,6 +54,8 @@ def open_artwork(data: bytes) -> Image.Image:
                 image = Image.alpha_composite(black, rgba).convert("RGB")
             else:
                 image = source.convert("RGB")
+    except ArtworkError:
+        raise
     except Exception as err:  # Pillow raises many types for broken or hostile files
         raise ArtworkError(f"cannot read artwork: {err}") from err
     return _crop_bars(image)
