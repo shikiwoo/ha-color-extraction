@@ -64,6 +64,7 @@ changed later in the options. A switch turns the syncing on and off.
   so a new access token alone doesn't trigger work.
 - If the artwork changes during extraction, discard the older result.
 - If a download or decode fails, keep the current colors and log it once per picture.
+- A picture over 16 million pixels counts as a failed decode.
 
 ### Extracting the palette
 
@@ -73,7 +74,8 @@ changed later in the options. A switch turns the syncing on and off.
 3. Sort pixels by hue first, with grays apart, so small colors aren't averaged away. Then group similar
    pixels and merge near-duplicates. Keep up to five colors, each with its share of
    the picture. Measure similarity in OKLab, where distances match what people see.
-4. Set aside groups under about 1% of the picture as noise.
+4. Set aside groups under about 1% of the picture as noise. If a hue is only found in many small
+   shades, treat them as one color.
 
 Image work runs outside Home Assistant's main loop. Pillow already ships with Home Assistant, so no
 new image library is needed.
