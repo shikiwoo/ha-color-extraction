@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ha-thumbnail-colors"
+version = "0.1.0"
+description = "Home Assistant integration that picks light colors from a media player thumbnail."
+readme = "README.md"
+requires-python = ">=3.14"
+license = { text = "MIT" }
+
+[project.optional-dependencies]
+colors = ["pillow>=12", "pytest>=9", "pytest-asyncio", "ruff"]
+ha = ["pytest-homeassistant==2026.12.3", "ruff"]
+
+[tool.setuptools.packages.find]
+include = ["custom_components*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-p no:respx"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["custom_components", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
