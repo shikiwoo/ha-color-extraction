@@ -43,6 +43,11 @@ This is an early version. It has not been tried with real lights yet.
 You can add one entry for each media player. To change the lights later, open
 the entry and choose **Configure**.
 
+With a universal media player, the artwork may not load. Choose the actual
+player behind it instead.
+
+If you rename the media player's entity ID, remove the entry and add it again.
+
 ## What you get
 
 Each entry adds one device with three entities. Here the player is called TV.
@@ -66,13 +71,19 @@ last colors.
 
 ## How the lights behave
 
-- Lights that are off stay off. If you turn one on, it gets the current color.
+- Lights that are off stay off. If you turn one on, it gets the current color,
+  but only while the player shows a thumbnail and the switch is on.
 - The brightness never changes.
 - A light that cannot show colors is skipped. The other lights still change.
 - The color changes when the thumbnail changes. It does not change when the
   player only moves to a new position.
 - If you set a color by hand, it stays. It changes again when the thumbnail
   changes, or after you turn the light or the switch off and on again.
+- While the player shows a thumbnail and the switch is on, a color set by hand
+  is also replaced when Home Assistant restarts, when you change the lights of
+  the entry, and when the light loses its connection and comes back.
+- If two entries share a light, it shows the color of whichever thumbnail
+  changed last.
 - Pausing leaves the lights alone.
 - White, black and gray are not picked as the main color, unless the whole
   thumbnail has no other colors.
@@ -81,15 +92,16 @@ last colors.
 
 The `gradient` attribute is a list of colors. This automation sets a second
 light, which is not one of the lights you chose in the setup, to the last color
-of the gradient. Change `light.shelf` to your light.
+of the gradient. Change `light.shelf` to your light. This example turns the
+light on if it is off.
 
 ```yaml
 triggers:
   - trigger: state
     entity_id: sensor.tv_main_color
-    not_to:
-      - unknown
-      - unavailable
+conditions:
+  - condition: template
+    value_template: "{{ has_value('sensor.tv_main_color') }}"
 actions:
   - action: light.turn_on
     target:
@@ -99,6 +111,9 @@ actions:
         {% set hex = state_attr('sensor.tv_main_color', 'gradient')[-1].lstrip('#') %}
         {{ [hex[0:2] | int(base=16), hex[2:4] | int(base=16), hex[4:6] | int(base=16)] }}
 ```
+
+It runs when the main color or the gradient changes. The condition makes it do
+nothing while the sensor is `unknown` or `unavailable`.
 
 ## Light strips
 
