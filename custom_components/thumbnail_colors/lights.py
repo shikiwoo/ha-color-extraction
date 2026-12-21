@@ -28,6 +28,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # Seconds a light takes to fade to the new color.
 TRANSITION = 2
+# Seconds to wait for one light, so a light that hangs cannot hold back later colors.
+SERVICE_TIMEOUT = 10
 
 
 class LightSync:
@@ -40,6 +42,8 @@ class LightSync:
         self._coordinator = coordinator
         self._light_ids = light_ids
         self._started = False
+        # Calls to one light run one at a time, so an older color cannot finish last.
+        self._locks: dict[str, asyncio.Lock] = {}
         # The last result seen, so a listener call without a new result does nothing.
         self._seen: Result | None = None
         self._watched: frozenset[str] = frozenset()
@@ -66,22 +70,33 @@ class LightSync:
             self._unsub_states = None
         self._watched = frozenset()
 
+    def _ready(self, result: Result | None) -> bool:
+        """Whether this result is the current one and may be sent right now."""
+        coordinator = self._coordinator
+        return bool(
+            self._started
+            and result is not None
+            and coordinator.data is result
+            and coordinator.enabled
+            and coordinator.active
+            and not coordinator.processing
+        )
+
     async def async_apply(self, only: set[str] | None = None) -> None:
         """Send the main color to the lights that are on, if it should be sent now.
 
-        With `only`, only those lights are considered.
+        With `only`, only those lights are considered. Nothing is sent while a new picture is
+        still being processed: its result will reach every light that is on.
         """
         result = self._coordinator.data
-        coordinator = self._coordinator
-        if not (self._started and coordinator.enabled and coordinator.active and result):
+        if not self._ready(result):
             return
         targets = [
             light_id
             for light_id in self._resolve()[0]
             if (only is None or light_id in only) and self._can_change_color(light_id)
         ]
-        main = result.scheme.main
-        await asyncio.gather(*(self._async_turn_on(light_id, main) for light_id in targets))
+        await asyncio.gather(*(self._async_send(light_id, result) for light_id in targets))
 
     def _can_change_color(self, light_id: str) -> bool:
         state = self._hass.states.get(light_id)
@@ -91,16 +106,30 @@ class LightSync:
             and color_supported(state.attributes.get(ATTR_SUPPORTED_COLOR_MODES))
         )
 
-    async def _async_turn_on(self, light_id: str, rgb: tuple[int, int, int]) -> None:
-        try:
-            await self._hass.services.async_call(
-                LIGHT_DOMAIN,
-                SERVICE_TURN_ON,
-                {ATTR_ENTITY_ID: light_id, ATTR_RGB_COLOR: rgb, ATTR_TRANSITION: TRANSITION},
-                blocking=True,
-            )
-        except Exception as err:  # one light must not stop the others
-            _LOGGER.warning("Could not set the color of %s: %s", light_id, err)
+    async def _async_send(self, light_id: str, result: Result) -> None:
+        """Send one color to one light, after any earlier call to that light has finished."""
+        async with self._locks.setdefault(light_id, asyncio.Lock()):
+            # Things may have changed while waiting for the turn.
+            if not self._ready(result) or not self._can_change_color(light_id):
+                return
+            try:
+                async with asyncio.timeout(SERVICE_TIMEOUT):
+                    await self._hass.services.async_call(
+                        LIGHT_DOMAIN,
+                        SERVICE_TURN_ON,
+                        {
+                            ATTR_ENTITY_ID: light_id,
+                            ATTR_RGB_COLOR: result.scheme.main,
+                            ATTR_TRANSITION: TRANSITION,
+                        },
+                        blocking=True,
+                    )
+            except TimeoutError:
+                _LOGGER.warning(
+                    "Setting the color of %s took longer than %s s", light_id, SERVICE_TIMEOUT
+                )
+            except Exception as err:  # one light must not stop the others
+                _LOGGER.warning("Could not set the color of %s: %s", light_id, err)
 
     def _resolve(self) -> tuple[list[str], set[str]]:
         """Return the single lights behind the chosen ones, and every entity looked at.

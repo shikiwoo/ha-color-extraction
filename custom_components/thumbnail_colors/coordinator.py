@@ -63,6 +63,11 @@ class ThumbnailCoordinator(DataUpdateCoordinator[Result | None]):
         # Bumped for every new picture, so an older result can tell it is out of date.
         self._generation = 0
 
+    @property
+    def processing(self) -> bool:
+        """Whether the newest picture is still being processed."""
+        return self._processing
+
     async def async_start(self) -> None:
         """Follow the player, and look at its picture right away."""
         self.config_entry.async_on_unload(
