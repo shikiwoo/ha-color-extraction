@@ -162,8 +162,8 @@ async def test_unload(hass: HomeAssistant, player: FakePlayer) -> None:
     await play(hass, player, green_picture, "2")
 
     assert coordinator.data is result
-    assert hass.states.get(SENSOR) is None
-    assert hass.states.get(IMAGE) is None
+    assert hass.states.get(SENSOR).state == "unavailable"
+    assert hass.states.get(IMAGE).state == "unavailable"
 
 
 async def test_unload_while_processing(
@@ -181,7 +181,7 @@ async def test_unload_while_processing(
     await settle(hass)
 
     assert coordinator.data is None
-    assert hass.states.get(SENSOR) is None
+    assert hass.states.get(SENSOR).state == "unavailable"
     problems = [
         record
         for record in caplog.records
