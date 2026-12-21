@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import replace
+from unittest.mock import patch
 
 import pytest
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant, ServiceCall, State
 from homeassistant.exceptions import HomeAssistantError
@@ -26,6 +29,7 @@ GREEN = (24, 255, 64)
 
 red_picture = make((480, 270), (96, 104, 112), [((200, 100, 279, 179), (230, 30, 40))])
 green_picture = make((480, 270), (96, 104, 112), [((200, 100, 279, 179), (30, 200, 60))])
+blue_picture = make((480, 270), (96, 104, 112), [((200, 100, 279, 179), (30, 60, 220))])
 
 
 async def settle(hass: HomeAssistant) -> None:
@@ -46,6 +50,10 @@ async def mock_turn_on(hass: HomeAssistant) -> list[ServiceCall]:
 async def play(hass: HomeAssistant, player: FakePlayer, picture: bytes, art_hash: str) -> None:
     player.set_art(picture, art_hash)
     await settle(hass)
+
+
+def calls_for(calls: list[ServiceCall], light_id: str) -> list[ServiceCall]:
+    return [call for call in calls if call.data[ATTR_ENTITY_ID] == light_id]
 
 
 def called_lights(calls: list[ServiceCall]) -> list[str]:
@@ -253,10 +261,20 @@ async def test_switch_state_is_restored(hass: HomeAssistant, player: FakePlayer)
     mock_restore_cache(hass, [State(SWITCH, "off")])
     set_light(hass, "light.a")
     calls = await mock_turn_on(hass)
-    # The picture is already there, so its color is ready as soon as the entry starts.
     player.set_art(red_picture, "1")
+    forward = hass.config_entries.async_forward_entry_setups
 
-    coordinator: ThumbnailCoordinator = (await async_setup(hass, ["light.a"])).runtime_data
+    async def forward_when_color_is_ready(entry: ConfigEntry, platforms: list[str]) -> None:
+        # Hold the platforms until the color exists, so lights that started too early would send it.
+        async with asyncio.timeout(10):
+            while entry.runtime_data.data is None:
+                await asyncio.sleep(0.01)
+        await forward(entry, platforms)
+
+    with patch.object(
+        hass.config_entries, "async_forward_entry_setups", forward_when_color_is_ready
+    ):
+        coordinator: ThumbnailCoordinator = (await async_setup(hass, ["light.a"])).runtime_data
     await settle(hass)
 
     assert not coordinator.enabled
@@ -280,3 +298,162 @@ async def test_unload_stops_sending(hass: HomeAssistant, player: FakePlayer) -> 
     await settle(hass)
 
     assert len(calls) == 1
+
+
+async def test_light_turned_on_while_processing(hass: HomeAssistant, player: FakePlayer) -> None:
+    set_light(hass, "light.a")
+    set_light(hass, "light.b", "off")
+    calls = await mock_turn_on(hass)
+    await async_setup(hass, ["light.a", "light.b"])
+    await play(hass, player, red_picture, "1")
+    assert called_lights(calls) == ["light.a"]
+
+    download = player.delay = asyncio.Event()
+    player.set_art(green_picture, "2")
+    await hass.async_block_till_done()
+    set_light(hass, "light.b")
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+
+    download.set()
+    await settle(hass)
+
+    assert sorted(called_lights(calls[1:])) == ["light.a", "light.b"]
+    for call in calls[1:]:
+        assert close(tuple(call.data["rgb_color"]), GREEN)
+
+
+async def test_switch_on_while_processing(hass: HomeAssistant, player: FakePlayer) -> None:
+    set_light(hass, "light.a")
+    calls = await mock_turn_on(hass)
+    await async_setup(hass, ["light.a"])
+    await hass.services.async_call("switch", "turn_off", {ATTR_ENTITY_ID: SWITCH}, blocking=True)
+    await play(hass, player, red_picture, "1")
+    assert calls == []
+
+    download = player.delay = asyncio.Event()
+    player.set_art(green_picture, "2")
+    await hass.async_block_till_done()
+    await hass.services.async_call("switch", "turn_on", {ATTR_ENTITY_ID: SWITCH}, blocking=True)
+    await hass.async_block_till_done()
+    assert calls == []
+
+    download.set()
+    await settle(hass)
+
+    assert called_lights(calls) == ["light.a"]
+    assert close(tuple(calls[0].data["rgb_color"]), GREEN)
+
+
+async def wait_for(condition: Callable[[], bool]) -> None:
+    async with asyncio.timeout(10):
+        while not condition():
+            await asyncio.sleep(0.01)
+
+
+async def test_slow_light_ends_on_newest_color(hass: HomeAssistant, player: FakePlayer) -> None:
+    set_light(hass, "light.a")
+    set_light(hass, "light.b")
+    assert await async_setup_component(hass, "light", {})
+    calls: list[ServiceCall] = []
+    release = asyncio.Event()
+
+    async def turn_on(call: ServiceCall) -> None:
+        calls.append(call)
+        if call.data[ATTR_ENTITY_ID] == "light.a" and len(calls_for(calls, "light.a")) == 1:
+            await release.wait()
+
+    hass.services.async_register("light", "turn_on", turn_on)
+    coordinator = (await async_setup(hass, ["light.a", "light.b"])).runtime_data
+
+    mains = []
+    for art_hash, picture in (("1", red_picture), ("2", green_picture), ("3", blue_picture)):
+        previous = coordinator.data
+        player.set_art(picture, art_hash)
+        # Light a is held, so do not wait for every task: wait for the picture and for light b.
+        await wait_for(lambda previous=previous: coordinator.data is not previous)
+        mains.append(coordinator.data.scheme.main)
+        await wait_for(lambda: len(calls_for(calls, "light.b")) == len(mains))
+
+    assert [tuple(c.data["rgb_color"]) for c in calls_for(calls, "light.b")] == mains
+
+    release.set()
+    await settle(hass)
+
+    assert [tuple(c.data["rgb_color"]) for c in calls_for(calls, "light.a")] == [mains[0], mains[2]]
+    assert calls[-1].data[ATTR_ENTITY_ID] == "light.a"
+
+
+async def test_hung_light_times_out(
+    hass: HomeAssistant, player: FakePlayer, caplog: pytest.LogCaptureFixture
+) -> None:
+    set_light(hass, "light.a")
+    assert await async_setup_component(hass, "light", {})
+    calls: list[ServiceCall] = []
+
+    async def turn_on(call: ServiceCall) -> None:
+        calls.append(call)
+        if len(calls) == 1:
+            await asyncio.Event().wait()
+
+    hass.services.async_register("light", "turn_on", turn_on)
+    await async_setup(hass, ["light.a"])
+
+    with patch("custom_components.thumbnail_colors.lights.SERVICE_TIMEOUT", 0.05):
+        await play(hass, player, red_picture, "1")
+        await play(hass, player, green_picture, "2")
+
+    assert len(calls) == 2
+    assert close(tuple(calls[1].data["rgb_color"]), GREEN)
+    warnings = [
+        record
+        for record in caplog.records
+        if record.name == LIGHTS_LOGGER and record.levelno == logging.WARNING
+    ]
+    assert len(warnings) == 1
+    assert "light.a" in warnings[0].getMessage()
+
+
+async def test_group_members_change(hass: HomeAssistant, player: FakePlayer) -> None:
+    set_light(hass, "light.a")
+    set_light(hass, "light.c", "off")
+    set_light(hass, "light.group", entity_id=["light.a"])
+    calls = await mock_turn_on(hass)
+    await async_setup(hass, ["light.group"])
+    await play(hass, player, red_picture, "1")
+    assert called_lights(calls) == ["light.a"]
+
+    set_light(hass, "light.group", entity_id=["light.a", "light.c"])
+    await settle(hass)
+    set_light(hass, "light.c")
+    await settle(hass)
+
+    assert called_lights(calls) == ["light.a", "light.c"]
+
+
+async def test_nested_group_member_turned_on(hass: HomeAssistant, player: FakePlayer) -> None:
+    set_light(hass, "light.a")
+    set_light(hass, "light.b", "off")
+    set_light(hass, "light.inner", entity_id=["light.a", "light.b"])
+    set_light(hass, "light.outer", entity_id=["light.inner"])
+    calls = await mock_turn_on(hass)
+    await async_setup(hass, ["light.outer"])
+    await play(hass, player, red_picture, "1")
+
+    set_light(hass, "light.b")
+    await settle(hass)
+
+    assert called_lights(calls) == ["light.a", "light.b"]
+
+
+async def test_switch_off_light_turned_on(hass: HomeAssistant, player: FakePlayer) -> None:
+    set_light(hass, "light.a", "off")
+    calls = await mock_turn_on(hass)
+    await async_setup(hass, ["light.a"])
+    await play(hass, player, red_picture, "1")
+    await hass.services.async_call("switch", "turn_off", {ATTR_ENTITY_ID: SWITCH}, blocking=True)
+
+    set_light(hass, "light.a")
+    await settle(hass)
+
+    assert calls == []
