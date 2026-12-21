@@ -81,6 +81,25 @@ def test_weak_color_among_grays_is_found():
     assert close(scheme_of((110, 110, 110), boxes).main, (150, 255, 204))
 
 
+@pytest.mark.parametrize(
+    "dark, light, expected",
+    [
+        ((20, 50, 40), (190, 245, 225), (136, 255, 214)),
+        ((60, 15, 10), (255, 200, 190), (255, 136, 118)),
+        ((15, 25, 70), (190, 205, 255), (116, 146, 255)),
+    ],
+)
+def test_small_shaded_color_is_found(dark, light, expected):
+    strips = [
+        (
+            (200 + round(i * 51 / 24), 100, 200 + round((i + 1) * 51 / 24) - 1, 150),
+            tuple(round(d + (b - d) * i / 23) for d, b in zip(dark, light, strict=True)),
+        )
+        for i in range(24)
+    ]
+    assert close(scheme_of((110, 110, 110), strips).main, expected)
+
+
 def test_thin_strokes_keep_their_color():
     boxes = [
         ((x, 20, x + 1, 249), (255, 255, 255) if (x // 12) % 3 else (200, 50, 40))

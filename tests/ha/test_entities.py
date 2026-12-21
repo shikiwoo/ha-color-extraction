@@ -4,11 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import async_mock_service
 from pytest_homeassistant.typing import ClientSessionGenerator
 
 from tests.colors.pictures import close, make
@@ -17,15 +24,19 @@ from .conftest import FakePlayer, async_setup
 
 SENSOR = "sensor.tv_main_color"
 IMAGE = "image.tv_color_preview"
+SWITCH = "switch.tv_sync_lights"
 
 red_picture = make((480, 270), (96, 104, 112), [((200, 100, 279, 179), (230, 30, 40))])
 green_picture = make((480, 270), (96, 104, 112), [((200, 100, 279, 179), (30, 200, 60))])
 
-# The template shown in the README. It turns the last gradient color into an rgb_color list.
-LAST_GRADIENT_COLOR = (
-    "{% set hex = state_attr('sensor.tv_main_color', 'gradient')[-1].lstrip('#') %}"
-    "{{ [hex[0:2] | int(base=16), hex[2:4] | int(base=16), hex[4:6] | int(base=16)] }}"
-)
+README = Path(__file__).resolve().parents[2] / "README.md"
+
+
+def readme_automation() -> dict[str, Any]:
+    """The example automation, read from the README so the two cannot drift apart."""
+    readme = README.read_text("utf-8")
+    [block] = re.findall(r"^```yaml\n(.*?)^```", readme, re.DOTALL | re.MULTILINE)
+    return yaml.safe_load(block)
 
 
 async def settle(hass: HomeAssistant) -> None:
@@ -90,10 +101,58 @@ async def test_gradient_template(hass: HomeAssistant, player: FakePlayer) -> Non
     coordinator = (await async_setup(hass)).runtime_data
     await play(hass, player, red_picture, "1")
 
-    rendered = Template(LAST_GRADIENT_COLOR, hass).async_render()
+    template = readme_automation()["actions"][0]["data"]["rgb_color"]
+    rendered = Template(template, hass).async_render()
 
     assert rendered == [255, 132, 3]
     assert tuple(rendered) == coordinator.data.scheme.gradient[-1]
+
+
+async def test_readme_automation(hass: HomeAssistant) -> None:
+    assert await async_setup_component(hass, "light", {})
+    calls = async_mock_service(hass, "light", "turn_on")
+    automation = {"alias": "Shelf light", **readme_automation()}
+    assert await async_setup_component(hass, "automation", {"automation": [automation]})
+    await hass.async_block_till_done()
+
+    hass.states.async_set(SENSOR, "unknown")
+    await hass.async_block_till_done()
+    assert calls == []
+
+    hass.states.async_set(SENSOR, "#ff1420", {"gradient": ["#ff1420", "#ff8403"]})
+    await hass.async_block_till_done()
+    assert [call.data["rgb_color"] for call in calls] == [[255, 132, 3]]
+
+    # Only the gradient changes.
+    hass.states.async_set(SENSOR, "#ff1420", {"gradient": ["#ff1420", "#0000ff"]})
+    await hass.async_block_till_done()
+    assert [call.data["rgb_color"] for call in calls] == [[255, 132, 3], [0, 0, 255]]
+
+    hass.states.async_set(SENSOR, "unavailable")
+    await hass.async_block_till_done()
+    assert len(calls) == 2
+
+
+async def test_update_entity_service(hass: HomeAssistant, player: FakePlayer) -> None:
+    assert await async_setup_component(hass, "homeassistant", {})
+    coordinator = (await async_setup(hass)).runtime_data
+
+    async def update_sensor() -> None:
+        await hass.services.async_call(
+            "homeassistant", "update_entity", {ATTR_ENTITY_ID: SENSOR}, blocking=True
+        )
+        await settle(hass)
+
+    await update_sensor()
+    assert hass.states.get(SENSOR).state == "unknown"
+    assert hass.states.get(SWITCH).state == "on"
+
+    await play(hass, player, red_picture, "1")
+    colors = coordinator.data
+    await update_sensor()
+    assert hass.states.get(SENSOR).state == "#ff1420"
+    assert hass.states.get(SWITCH).state == "on"
+    assert coordinator.data is colors
 
 
 async def test_image(

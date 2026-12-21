@@ -1,7 +1,8 @@
 import io
+from unittest.mock import patch
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageFile
 
 from custom_components.thumbnail_colors.extract import (
     ArtworkError,
@@ -75,6 +76,26 @@ def test_transparent_area_is_not_a_color():
 def test_bad_data(data):
     with pytest.raises(ArtworkError):
         open_artwork(data)
+
+
+def white_picture(width, height):
+    out = io.BytesIO()
+    Image.new("1", (width, height), 1).save(out, format="PNG")
+    return out.getvalue()
+
+
+def test_huge_picture_is_refused_before_decoding():
+    data = white_picture(4000, 4001)
+    with (
+        patch.object(ImageFile.ImageFile, "load") as load,
+        pytest.raises(ArtworkError, match="too large.*4000.*4001"),
+    ):
+        open_artwork(data)
+    load.assert_not_called()
+
+
+def test_largest_allowed_picture_opens():
+    assert open_artwork(white_picture(4000, 4000)).size == (4000, 4000)
 
 
 def test_different_weak_hues_are_not_averaged():
