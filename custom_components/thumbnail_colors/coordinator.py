@@ -16,8 +16,9 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .const import CONF_MEDIA_PLAYER, DOMAIN
+from .const import CONF_LIGHTS, CONF_MEDIA_PLAYER, DOMAIN
 from .extract import ArtworkError
+from .lights import LightSync
 from .process import Result, process_artwork
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,6 +54,9 @@ class ThumbnailCoordinator(DataUpdateCoordinator[Result | None]):
         self.media_player: str = entry.options[CONF_MEDIA_PLAYER]
         # True while the player has a picture.
         self.active = False
+        # Whether the lights follow the thumbnail. The switch changes it.
+        self.enabled = True
+        self.lights = LightSync(hass, self, list(entry.options.get(CONF_LIGHTS, [])))
         # The picture being or last processed, and whether its processing is still running.
         self._key: str | None = None
         self._processing = False
