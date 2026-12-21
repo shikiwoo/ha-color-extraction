@@ -27,6 +27,8 @@ _PROXY_PREFIX = "/api/media_player_proxy/"
 
 # Everything that can go wrong while fetching or decoding one picture.
 _PICTURE_ERRORS = (ArtworkError, HomeAssistantError, OSError, TimeoutError, aiohttp.ClientError)
+# The ones whose text is safe to log. Network errors can contain the address with its token.
+_LOGGABLE_ERRORS = (ArtworkError, HomeAssistantError)
 
 
 def picture_key(attributes: Mapping[str, Any]) -> str | None:
@@ -57,9 +59,11 @@ class ThumbnailCoordinator(DataUpdateCoordinator[Result | None]):
         # Whether the lights follow the thumbnail. The switch changes it.
         self.enabled = True
         self.lights = LightSync(hass, self, list(entry.options.get(CONF_LIGHTS, [])))
-        # The picture being or last processed, and whether its processing is still running.
+        # The picture being or last processed, whether its processing is still running, and
+        # whether it failed.
         self._key: str | None = None
         self._processing = False
+        self._failed = False
         # Bumped for every new picture, so an older result can tell it is out of date.
         self._generation = 0
 
@@ -67,6 +71,10 @@ class ThumbnailCoordinator(DataUpdateCoordinator[Result | None]):
     def processing(self) -> bool:
         """Whether the newest picture is still being processed."""
         return self._processing
+
+    async def _async_update_data(self) -> Result | None:
+        """Keep the current colors. New pictures are pushed, so there is nothing to fetch."""
+        return self.data
 
     async def async_start(self) -> None:
         """Follow the player, and look at its picture right away."""
@@ -90,6 +98,7 @@ class ThumbnailCoordinator(DataUpdateCoordinator[Result | None]):
             self._generation += 1
             self._key = key
             self._processing = True
+            self._failed = False
             self._async_set_active(True)
             self.config_entry.async_create_background_task(
                 self.hass,
@@ -102,11 +111,12 @@ class ThumbnailCoordinator(DataUpdateCoordinator[Result | None]):
     @callback
     def _async_picture_gone(self) -> None:
         """Keep the last colors. Remember a finished picture so it is not processed twice."""
-        if self._processing:
-            # Drop the unfinished result, and forget the key so the picture can start over.
+        if self._processing or self._failed:
+            # Drop any unfinished result, and forget the key so the picture can start over.
             self._generation += 1
             self._key = None
             self._processing = False
+            self._failed = False
         self._async_set_active(False)
 
     @callback
@@ -117,27 +127,33 @@ class ThumbnailCoordinator(DataUpdateCoordinator[Result | None]):
 
     async def _async_process(self, generation: int) -> None:
         try:
-            result = await self._async_load_result()
+            data = await self._async_download()
+            if generation != self._generation:
+                return
+            result = await self.hass.async_add_executor_job(process_artwork, data)
         except _PICTURE_ERRORS as err:
             if generation == self._generation:
                 self._processing = False
-                _LOGGER.warning("Could not read the artwork of %s: %s", self.media_player, err)
+                self._failed = True
+                reason = err if isinstance(err, _LOGGABLE_ERRORS) else type(err).__name__
+                _LOGGER.warning("Could not read the artwork of %s: %s", self.media_player, reason)
             return
         except Exception:
-            # A bug or an error nobody expected. Keep the colors and do not retry this picture.
+            # A bug or an error nobody expected. Keep the colors.
             if generation == self._generation:
                 self._processing = False
+                self._failed = True
                 _LOGGER.exception("Unexpected error reading the artwork of %s", self.media_player)
             return
         if generation == self._generation:
             self._processing = False
             self.async_set_updated_data(result)
 
-    async def _async_load_result(self) -> Result:
+    async def _async_download(self) -> bytes:
         player = self.hass.data[DATA_COMPONENT].get_entity(self.media_player)
         if player is None:
             raise HomeAssistantError(f"{self.media_player} does not exist")
         data, _content_type = await player.async_get_media_image()
         if not data:
             raise HomeAssistantError(f"{self.media_player} has no image")
-        return await self.hass.async_add_executor_job(process_artwork, data)
+        return data
