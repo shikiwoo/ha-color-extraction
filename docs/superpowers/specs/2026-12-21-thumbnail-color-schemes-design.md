@@ -63,7 +63,7 @@ changed later in the options. A switch turns the syncing on and off.
 - For Home Assistant's own artwork address, compare the `cache` value rather than the whole address,
   so a new access token alone doesn't trigger work.
 - If the artwork changes during extraction, discard the older result.
-- If a download or decode fails, keep the current colors and log it once per picture.
+- If a download or decode fails, keep the current colors and log it once each time the picture appears.
 - A picture over 16 million pixels counts as a failed decode.
 
 ### Extracting the palette
