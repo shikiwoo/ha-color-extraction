@@ -1,7 +1,7 @@
 # Thumbnail color schemes for lights: design
 
 Date: 2026-12-21
-Status: approved 2026-12-21
+Status: approved 2026-12-21; color rules updated the same day after a review of ten real thumbnails
 
 ## Intent
 
@@ -69,8 +69,9 @@ changed later in the options. A switch turns the syncing on and off.
 
 1. Crop near-black bars from the edges. The bridge uses YouTube's `hqdefault.jpg`, which adds bars to
    widescreen videos. Limit the crop, so a dark picture isn't cropped away.
-2. Shrink to about 100 pixels on the long side.
-3. Group similar pixels, then merge near-duplicates. Keep up to five colors, each with its share of
+2. Shrink to about 160 pixels on the long side, without blurring thin details into their surroundings.
+3. Sort pixels by hue first, with grays apart, so small colors aren't averaged away. Then group similar
+   pixels and merge near-duplicates. Keep up to five colors, each with its share of
    the picture. Measure similarity in OKLab, where distances match what people see.
 4. Set aside groups under about 1% of the picture as noise.
 
@@ -84,7 +85,8 @@ new image library is needed.
   A small bright accent can
   then beat a large dull background, while a few stray pixels can't.
 - If only neutrals remain, use white. Black on an LED just means off.
-- Keep the chosen hue, but lift dark colors to a level that LEDs show clearly.
+- Keep the chosen hue, but lift dark colors to a level that LEDs show clearly, and raise the
+  saturation so pale colors don't look white. The user chose this over staying closer to the thumbnail.
 
 ### Building the gradient
 
