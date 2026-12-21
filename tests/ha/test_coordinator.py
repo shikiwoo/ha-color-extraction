@@ -19,7 +19,7 @@ PROCESS = "custom_components.thumbnail_colors.coordinator.process_artwork"
 COORDINATOR_LOGGER = "custom_components.thumbnail_colors.coordinator"
 
 RED = (255, 20, 32)
-GREEN = (0, 255, 40)
+GREEN = (24, 255, 64)
 
 red_picture = make((480, 270), (96, 104, 112), [((200, 100, 279, 179), (230, 30, 40))])
 green_picture = make((480, 270), (96, 104, 112), [((200, 100, 279, 179), (30, 200, 60))])
