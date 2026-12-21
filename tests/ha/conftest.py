@@ -75,6 +75,7 @@ class FakePlayer(MediaPlayerEntity):
         assert await async_setup_component(hass, "media_player", {})
         mock_integration(hass, MockModule("fake_player", async_setup_entry=forward))
         mock_platform(hass, "fake_player.media_player", MockPlatform(async_setup_entry=add_player))
+        mock_platform(hass, "fake_player.config_flow", MockPlatform())
         entry = MockConfigEntry(domain="fake_player")
         entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
